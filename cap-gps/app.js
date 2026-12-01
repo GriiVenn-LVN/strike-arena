@@ -31,6 +31,17 @@ const REPORTS = {
   bouchon: { label: 'Bouchon', icon: '🚗', say: 'Bouchon signalé' },
   travaux: { label: 'Travaux', icon: '🚧', say: 'Travaux signalés' },
 };
+// Widgets affichables pendant le guidage (choix dans Réglages).
+const WIDGETS = {
+  eta: { label: 'arrivée', get: () => (nav.info ? fmtClock(new Date(Date.now() + nav.info.time * 1000)) : '--:--') },
+  time: { label: 'restant', get: () => (nav.info ? fmtDur(nav.info.time) : '—') },
+  dist: { label: 'distance', get: () => (nav.info ? fmtDist(nav.info.dist) : '—') },
+  clock: { label: 'heure', get: () => fmtClock(new Date()) },
+  alt: { label: 'altitude', get: () => (pos && pos.alt != null ? Math.round(pos.alt) + ' m' : '—') },
+  cap: { label: 'cap', get: () => ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(disp.b / 45) % 8] },
+  vmax: { label: 'vitesse max', get: () => Math.round((nav.vmax || 0) * 3.6) + ' km/h' },
+  done: { label: 'parcouru', get: () => fmtDist(nav.done || 0) },
+};
 const OFF_ROUTE_M = 45; // écart toléré avant recalcul
 const REPORT_ALERT_M = 500;
 
@@ -100,7 +111,7 @@ function toast(msg, ms = 3200) {
 
 // ───────────────────────── État ─────────────────────────
 const settings = Object.assign(
-  { theme: 'auto', accent: 'bleu', voice: true, profile: 'auto', avoidTolls: false, avoidHighways: false, demo: false },
+  { theme: 'auto', accent: 'bleu', voice: true, profile: 'moto', widgets: ['eta', 'time', 'dist'], avoidTolls: false, avoidHighways: false, demo: false },
   LS.get('settings', {})
 );
 const saveSettings = () => LS.set('settings', settings);
@@ -257,15 +268,18 @@ const disp = { ll: null, b: 0 };
 let lastFixAt = 0;
 let lastSaved = 0;
 
-function onFix(ll, speed, heading, acc) {
+function onFix(ll, speed, heading, acc, alt) {
   const now = performance.now();
   const first = !pos;
-  pos = { ll, speed: speed > 0 ? speed : 0, heading: Number.isFinite(heading) ? heading : null, acc: acc || 0 };
+  pos = { ll, speed: speed > 0 ? speed : 0, heading: Number.isFinite(heading) ? heading : null, acc: acc || 0, alt: Number.isFinite(alt) ? alt : null };
   if (Date.now() - lastSaved > 15000) { lastSaved = Date.now(); LS.set('lastpos', ll); }
 
   let target = ll;
   let brg = pos.heading != null && pos.speed > 1 ? pos.heading : anim.toB;
   if (state === 'nav' && nav) {
+    nav.vmax = Math.max(nav.vmax || 0, pos.speed);
+    if (nav.prev) { const step = dist(nav.prev, ll); if (step < 500) nav.done = (nav.done || 0) + step; }
+    nav.prev = ll;
     const snapped = navUpdate();
     if (snapped) { target = snapped.point; brg = snapped.bearing; }
   }
@@ -286,6 +300,7 @@ function onFix(ll, speed, heading, acc) {
     renderShortcuts();
   }
   $('#speedVal').textContent = Math.round(pos.speed * 3.6);
+  if (state === 'nav' && nav) updateWidgets();
   checkReports();
 }
 
@@ -333,7 +348,7 @@ function startGeolocation() {
   hint.textContent = 'Recherche de ta position…';
   hint.hidden = false;
   navigator.geolocation.watchPosition(
-    (p) => { if (!sim) onFix([p.coords.longitude, p.coords.latitude], p.coords.speed, p.coords.heading, p.coords.accuracy); },
+    (p) => { if (!sim) onFix([p.coords.longitude, p.coords.latitude], p.coords.speed, p.coords.heading, p.coords.accuracy, p.coords.altitude); },
     (err) => {
       if (pos) return;
       hint.textContent = err.code === 1
@@ -677,7 +692,7 @@ function startNav() {
   // Premier énoncé déclenché par le toucher : c'est ce qui débloque la voix sur iPhone.
   voice.say(`C'est parti. ${fmtDurSpoken(r.time)} de trajet. ${r.man[0].pre}`, true);
   if (settings.demo) startSim();
-  else onFix(pos.ll, pos.speed, pos.heading, pos.acc);
+  else onFix(pos.ll, pos.speed, pos.heading, pos.acc, pos.alt);
 }
 function fmtDurSpoken(s) {
   const min = Math.max(1, Math.round(s / 60));
@@ -729,9 +744,7 @@ function navUpdate() {
   const tRemain = r.man[k].time * (segLen > 0 ? dNext / segLen : 0) + r.suffix[k + 1];
 
   renderBanner(next, dNext, r.man[k + 2], r.man[k + 2] ? r.cum[r.man[k + 2].begin] - r.cum[next.begin] : 0);
-  $('#navEta').textContent = fmtClock(new Date(Date.now() + tRemain * 1000));
-  $('#navTime').textContent = fmtDur(tRemain);
-  $('#navDist').textContent = fmtDist(remain);
+  nav.info = { time: tRemain, dist: remain };
   announce(next, k + 1, dNext);
   drawRoutes(s.seg, s.point);
 
@@ -918,6 +931,28 @@ function checkReports() {
   }
 }
 
+// ───────────────────────── Widgets ─────────────────────────
+function buildWidgets() {
+  const box = $('#navStats');
+  box.textContent = '';
+  const list = settings.widgets.filter((w) => WIDGETS[w]);
+  box.dataset.n = list.length;
+  for (const w of list) {
+    const d = el('div', 'widget');
+    const b = document.createElement('b'); b.id = 'w-' + w; b.textContent = '—';
+    const s = document.createElement('span'); s.textContent = WIDGETS[w].label;
+    d.append(b, s);
+    box.append(d);
+  }
+  if (nav) updateWidgets();
+}
+function updateWidgets() {
+  for (const w of settings.widgets) {
+    const e = document.getElementById('w-' + w);
+    if (e && WIDGETS[w]) e.textContent = WIDGETS[w].get();
+  }
+}
+
 // ───────────────────────── Interface ─────────────────────────
 function refreshChrome() {
   const inNav = state === 'nav';
@@ -995,6 +1030,21 @@ function renderSettings() {
     b.addEventListener('click', () => { settings.accent = name; saveSettings(); applyTheme(); renderSettings(); });
     sw.append(b);
   }
+  const wb = $('#setWidgets');
+  wb.textContent = '';
+  for (const [key, def] of Object.entries(WIDGETS)) {
+    const b = el('button', 'chip toggle');
+    b.type = 'button';
+    b.textContent = def.label[0].toUpperCase() + def.label.slice(1);
+    b.setAttribute('aria-pressed', String(settings.widgets.includes(key)));
+    b.addEventListener('click', () => {
+      const on = settings.widgets.includes(key);
+      if (!on && settings.widgets.length >= 6) return toast('6 widgets maximum');
+      settings.widgets = Object.keys(WIDGETS).filter((k) => (k === key ? !on : settings.widgets.includes(k)));
+      saveSettings(); buildWidgets(); renderSettings();
+    });
+    wb.append(b);
+  }
   $('#setVoice').checked = settings.voice;
   $('#setDemo').checked = settings.demo;
   $('#setTolls').checked = settings.avoidTolls;
@@ -1060,6 +1110,7 @@ function bindUI() {
 }
 
 bindUI();
+buildWidgets();
 renderShortcuts();
 renderReports();
 refreshChrome();

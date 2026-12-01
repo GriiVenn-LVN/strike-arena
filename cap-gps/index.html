@@ -81,11 +81,7 @@
   </section>
 
   <section id="navBar" class="sheet" hidden>
-    <div id="navStats">
-      <div><b id="navEta">--:--</b><span>arrivée</span></div>
-      <div><b id="navTime">—</b><span>restant</span></div>
-      <div><b id="navDist">—</b><span>distance</span></div>
-    </div>
+    <div id="navStats"></div>
     <button id="stopBtn" type="button">Arrêter</button>
   </section>
 </div>
@@ -113,6 +109,10 @@
     <label class="row"><span>Instructions vocales</span><input id="setVoice" type="checkbox" class="switch"></label>
     <div class="row"><span>Voix</span><button id="testVoice" type="button" class="link">Tester</button></div>
     <label class="row"><span>Mode démo<small>Simule le trajet sans rouler</small></span><input id="setDemo" type="checkbox" class="switch"></label>
+
+    <h3>Widgets du guidage</h3>
+    <div id="setWidgets" class="chips wrap"></div>
+    <p class="note">Choisis jusqu'à 6 infos affichées en bas de l'écran pendant le trajet.</p>
 
     <h3>Trajet</h3>
     <label class="row"><span>Éviter les péages</span><input id="setTolls" type="checkbox" class="switch"></label>

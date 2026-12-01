@@ -1,5 +1,5 @@
 // Cache de l'interface pour un démarrage instantané. Cartes, recherche et itinéraires restent en ligne.
-const CACHE = 'cap-v1';
+const CACHE = 'cap-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
