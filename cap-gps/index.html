@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Cap</title>
+<meta name="description" content="GPS personnel : carte, itinéraire et guidage vocal.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cap">
+<meta name="theme-color" content="#0d1014">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="Carte"></div>
+
+<header id="top">
+  <div id="searchRow">
+    <button id="searchPill" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <span>Où va-t-on ?</span>
+    </button>
+    <button id="settingsBtn" class="round" type="button" aria-label="Réglages">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+    </button>
+  </div>
+  <div id="banner" hidden>
+    <div id="bannerMain">
+      <div id="banIcon"></div>
+      <div id="banText">
+        <div id="banDist">—</div>
+        <div id="banInstr">Calcul…</div>
+      </div>
+    </div>
+    <div id="banNext" hidden><span>Puis</span><i id="banNextIcon"></i><b id="banNextText"></b></div>
+  </div>
+</header>
+
+<div id="fabs">
+  <button id="muteBtn" class="round" type="button" aria-label="Couper ou activer la voix" hidden></button>
+  <button id="reportBtn" class="round" type="button" aria-label="Signaler">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4.5M12 17.2v.3"/></svg>
+  </button>
+  <button id="recenterBtn" class="round accent" type="button" aria-label="Recentrer sur ma position" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 20l7-4 7 4-7-17Z"/></svg>
+  </button>
+</div>
+
+<div id="speed" hidden><b id="speedVal">0</b><span>km/h</span></div>
+
+<div id="bottom">
+  <section id="idleSheet" class="sheet">
+    <p id="gpsHint" hidden></p>
+    <div id="shortcuts" class="chips"></div>
+  </section>
+
+  <section id="previewSheet" class="sheet" hidden>
+    <div class="sheetHead">
+      <div>
+        <h2 id="pvName">Destination</h2>
+        <p id="pvSub"></p>
+      </div>
+      <button id="pvClose" class="round small" type="button" aria-label="Fermer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div id="pvProfiles" class="segmented"></div>
+    <div id="pvRoutes"></div>
+    <div id="pvOptions" class="chips">
+      <button type="button" class="chip toggle" id="optTolls">Sans péage</button>
+      <button type="button" class="chip toggle" id="optHighways">Sans autoroute</button>
+      <button type="button" class="chip" id="saveHome">Définir comme Maison</button>
+      <button type="button" class="chip" id="saveWork">Définir comme Travail</button>
+    </div>
+    <button id="goBtn" class="primary" type="button">Y aller</button>
+  </section>
+
+  <section id="navBar" class="sheet" hidden>
+    <div id="navStats">
+      <div><b id="navEta">--:--</b><span>arrivée</span></div>
+      <div><b id="navTime">—</b><span>restant</span></div>
+      <div><b id="navDist">—</b><span>distance</span></div>
+    </div>
+    <button id="stopBtn" type="button">Arrêter</button>
+  </section>
+</div>
+
+<div id="search" class="overlay" hidden>
+  <div id="searchBar">
+    <input id="searchInput" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Adresse, lieu, ville…" aria-label="Rechercher une destination">
+    <button id="searchCancel" type="button">Annuler</button>
+  </div>
+  <p id="searchMode" hidden></p>
+  <ul id="results"></ul>
+</div>
+
+<div id="settings" class="overlay" hidden>
+  <div class="panelHead">
+    <h2>Réglages</h2>
+    <button id="settingsClose" type="button">OK</button>
+  </div>
+  <div class="panelBody">
+    <h3>Apparence</h3>
+    <div class="row"><span>Thème</span><div id="setTheme" class="segmented compact"></div></div>
+    <div class="row"><span>Couleur</span><div id="setAccent" class="swatches"></div></div>
+
+    <h3>Guidage</h3>
+    <label class="row"><span>Instructions vocales</span><input id="setVoice" type="checkbox" class="switch"></label>
+    <div class="row"><span>Voix</span><button id="testVoice" type="button" class="link">Tester</button></div>
+    <label class="row"><span>Mode démo<small>Simule le trajet sans rouler</small></span><input id="setDemo" type="checkbox" class="switch"></label>
+
+    <h3>Trajet</h3>
+    <label class="row"><span>Éviter les péages</span><input id="setTolls" type="checkbox" class="switch"></label>
+    <label class="row"><span>Éviter les autoroutes</span><input id="setHighways" type="checkbox" class="switch"></label>
+
+    <h3>Lieux</h3>
+    <div class="row"><span>Maison<small id="homeAddr">Non définie</small></span><button id="editHome" type="button" class="link">Modifier</button></div>
+    <div class="row"><span>Travail<small id="workAddr">Non défini</small></span><button id="editWork" type="button" class="link">Modifier</button></div>
+    <div class="row"><span>Historique</span><button id="clearRecents" type="button" class="link danger">Effacer</button></div>
+    <div class="row"><span>Mes signalements<small id="reportCount"></small></span><button id="clearReports" type="button" class="link danger">Tout supprimer</button></div>
+
+    <h3>À propos</h3>
+    <p class="note" id="installHint" hidden>Pour l'installer sur l'iPhone : dans Safari, touche Partager puis « Sur l'écran d'accueil ».</p>
+    <p class="note">Cartes © OpenStreetMap, servies par OpenFreeMap. Recherche Photon (Komoot). Itinéraires Valhalla (FOSSGIS). Respecte toujours la signalisation réelle.</p>
+  </div>
+</div>
+
+<div id="reportMenu" class="popover" hidden>
+  <p id="reportTitle">Signaler ici</p>
+  <div id="reportTypes"></div>
+  <button id="reportCancel" type="button" class="link">Annuler</button>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
